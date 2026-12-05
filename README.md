@@ -2,13 +2,13 @@
 
 Keep a branch's address, map coordinates and contact details together in WP Store Locator. An AI assistant can find the existing store record, update supported fields and check the saved result without creating another directory inside a page builder.
 
-[![Release 0.1.34](https://img.shields.io/badge/release-0.1.34-blue.svg)](https://downloads.devenia.com/mcp-abilities-store-locator.zip)
+[![Release 0.1.35](https://img.shields.io/badge/release-0.1.35-blue.svg)](https://downloads.devenia.com/mcp-abilities-store-locator.zip)
 [![License: GPL v2 or later](https://img.shields.io/badge/License-GPL%20v2%2B-blue.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
 [![WordPress 6.9+](https://img.shields.io/badge/WordPress-6.9%2B-blue.svg)](https://wordpress.org/)
 [![PHP 8.0+](https://img.shields.io/badge/PHP-8.0%2B-purple.svg)](https://www.php.net/)
 
 **Tested up to:** WordPress 7.1
-**Stable tag:** 0.1.34
+**Stable tag:** 0.1.35
 **License:** GPLv2 or later
 **License URI:** https://www.gnu.org/licenses/gpl-2.0.html
 **Tags:** mcp, ai, automation, abilities-api, store-locator
@@ -126,9 +126,25 @@ Replace the example ID and URL with the verified store's values.
 }
 ```
 
-Writable metadata: `address`, `address2`, `city`, `state`, `zip`, `country`, `country_iso`, `lat`, `lng`, `phone`, `fax`, `email` and `url`. Coordinates must be numeric and within geographic ranges. Existing opening hours can be read, but are not writable through this add-on.
+Writable metadata: `address`, `address2`, `city`, `state`, `zip`, `country`, `country_iso`, `lat`, `lng`, `phone`, `fax`, `email` and `url`. Coordinates must be numeric and within geographic ranges. Use the single-field option below to remove saved hours.
 
 An explicit `categories` array replaces the store's categories. Use existing IDs or slugs; an empty array clears them. Unknown categories are rejected. Creation is not a duplicate check: search before creating another store.
+
+### Change one field without saving the store post
+
+With WP Store Locator 3.1.2, pass `field_patch` by itself with the store ID. Supply the saved value from `wpsl/get-store` as `expected` and the new value as `value`.
+
+```json
+{
+  "ability_name": "wpsl/update-store",
+  "parameters": {
+    "id": 123,
+    "field_patch": {"field": "city", "expected": "Old Town", "value": "New Town"}
+  }
+}
+```
+
+The supported fields are `city`, `country_iso` and `hours`. For `hours`, supply the saved hours as `expected` and use `null` as `value` to remove them. An absent field has an expected value of `null`. The write uses WP Store Locator's field validation and refreshes its map cache. The store post and its coordinates are untouched. WPML fields configured to be copied across translations cannot be changed independently.
 
 ### Preview native search choices
 
@@ -185,7 +201,7 @@ The map uses WP Store Locator's chosen provider. Do not add a second `[wpsl_map]
 - Store read/write actions respect the native store post type and object permissions. Publishing requires the store publishing capability; category assignment respects the native taxonomy capability.
 - Input validation runs before store writes. A storage failure can still leave a partially saved record; the response reports failure and returns the current store for inspection.
 - Settings responses report whether map keys are configured without returning the keys.
-- Store data stays in native posts, metadata and taxonomy terms. These tools do not delete stores, import CSV files, write opening hours or automatically translate/geocode content.
+- Store data stays in native posts, metadata and taxonomy terms. These tools can clear saved hours. Setting schedules, deleting stores, CSV imports, translation and geocoding stay in their native tools.
 - Custom URL bases apply to matching WPML language-directory links. Plain, draft, query-language and different-domain links retain native handling.
 - Menu link/title changes use WordPress's native menu filters. Existing translations remain owned by WPML or Polylang.
 - Cache invalidation uses the native WP Store Locator method. The legacy `deleted` field indicates whether that method ran, not how many cache entries were removed.
@@ -198,6 +214,10 @@ For update notifications in WordPress, install [Devenia MCP Updater](https://dow
 Download the [plugin ZIP](https://downloads.devenia.com/mcp-abilities-store-locator.zip), upload it in **Plugins → Add New → Upload Plugin**, and activate it alongside WP Store Locator. Confirm discovery through the authenticated connection.
 
 ## Changelog
+
+### 0.1.35
+
+- Update the city or country code, or remove saved hours, without saving the store post.
 
 ### 0.1.34
 

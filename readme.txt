@@ -4,7 +4,7 @@ Tags: mcp, ai, automation, abilities-api, store-locator
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.1.34
+Stable tag: 0.1.35
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.txt
 
@@ -18,7 +18,7 @@ The abilities cover WPSL status, settings, templates, stores, categories, and tr
 
 Requires WP Store Locator, WordPress 6.9 or later with the Abilities API, and PHP 8.0 or later. An authenticated ability connection such as MCP Expose Abilities makes the tools available to an assistant. The locator's map service remains configured in WP Store Locator.
 
-The 12 abilities inspect status, stores and categories; create or update store records; choose an installed template; update supported settings; configure translated URL bases, maintained-template frontend labels and source-language menu links; and clear the native autoload cache. This add-on does not geocode addresses, import CSV files, delete stores or write opening hours.
+The 12 abilities inspect status, stores and categories; create or update store records; choose an installed template; update supported settings; configure translated URL bases, maintained-template frontend labels and source-language menu links; and clear the native autoload cache. This add-on does not geocode addresses, import CSV files, delete stores or set opening-hour schedules. With WP Store Locator 3.1.2, the update ability can change the city or country code or remove saved hours without saving the store post.
 
 With WP Store Locator 3.0.3 or later and Elementor Pro, use [wpsl template="elementor_directory"] with a native Loop Grid whose Query ID is mcp_wpsl_directory and pagination is disabled. One map and native search control the same editable store rows, including filtering and proximity order. Numeric postcodes joined to a city receive a separating space before native geocoding. The original dynamic_columns template remains available.
 
@@ -31,6 +31,9 @@ Documentation: https://devenia.com/plugins/mcp-abilities-store-locator/
 For update notifications in WordPress, install [Devenia MCP Updater](https://downloads.devenia.com/devenia-mcp-updater.zip). The updater is optional. You choose which plugins update automatically through WordPress.
 
 == Changelog ==
+
+= 0.1.35 =
+* Update the city or country code, or remove saved hours, without saving the store post.
 
 = 0.1.34 =
 * Support an optional language-specific native map-region name while preserving explicit MapLibre locale titles and existing controls.

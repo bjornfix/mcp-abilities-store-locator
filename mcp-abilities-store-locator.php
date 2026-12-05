@@ -3,7 +3,7 @@
  * Plugin Name: MCP Abilities - Store Locator
  * Plugin URI: https://devenia.com/plugins/mcp-abilities-store-locator/
  * Description: Narrow MCP abilities and maintained frontend template support for WP Store Locator.
- * Version: 0.1.34
+ * Version: 0.1.35
  * Author: basicus
  * Author URI: https://profiles.wordpress.org/basicus/
  * License: GPL-2.0+
@@ -34,6 +34,7 @@ const MCP_WPSL_NAV_SOURCE_LINKS    = 'mcp_wpsl_nav_source_language_links';
 
 require_once __DIR__ . '/includes/frontend-directory.php';
 require_once __DIR__ . '/includes/map-shortcode-language.php';
+require_once __DIR__ . '/includes/store-field-patch.php';
 
 /**
  * Return configured language codes that may be visible in frontend URL prefixes.
@@ -1772,7 +1773,7 @@ function mcp_wpsl_register_abilities(): void {
 		'wpsl/update-store',
 		array(
 			'label'               => 'Update WP Store Locator Store',
-			'description'         => 'Updates a WPSL store post and supported WPSL metadata.',
+			'description'         => 'Updates a WPSL store. Use field_patch to change one city or country code, or remove saved hours, without saving the post. Supply the observed field value as expected; null means no saved value.',
 			'category'            => 'site',
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -1786,6 +1787,16 @@ function mcp_wpsl_register_abilities(): void {
 					'slug'       => array( 'type' => 'string' ),
 					'meta'       => array( 'type' => 'object' ),
 					'categories' => array( 'type' => 'array' ),
+					'field_patch' => array(
+						'type'                 => 'object',
+						'required'             => array( 'field', 'expected', 'value' ),
+						'properties'           => array(
+							'field'    => array( 'type' => 'string', 'enum' => MCP_WPSL_PATCH_FIELDS ),
+							'expected' => array( 'type' => array( 'string', 'object', 'array', 'null' ) ),
+							'value'    => array( 'type' => array( 'string', 'null' ) ),
+						),
+						'additionalProperties' => false,
+					),
 				),
 				'additionalProperties' => false,
 			),
@@ -1795,6 +1806,12 @@ function mcp_wpsl_register_abilities(): void {
 				$id = isset( $input['id'] ) ? absint( $input['id'] ) : 0;
 				if ( ! $id ) {
 					return array( 'success' => false, 'message' => 'Store ID is required.' );
+				}
+				if ( isset( $input['field_patch'] ) ) {
+					if ( 2 !== count( $input ) || $id !== (int) $input['id'] ) {
+						return array( 'success' => false, 'message' => 'Use a positive store ID and field_patch on its own.' );
+					}
+					return mcp_wpsl_patch_store_field( $id, $input['field_patch'] );
 				}
 				return mcp_wpsl_save_store( $input, $id );
 			},
