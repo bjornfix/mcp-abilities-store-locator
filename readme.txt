@@ -2,7 +2,7 @@
 Contributors: basicus
 Tags: mcp, ai, automation, abilities-api, store-locator
 Requires at least: 6.9
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
 Stable tag: 0.1.36
 License: GPLv2 or later

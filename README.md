@@ -7,7 +7,7 @@ Keep a branch's address, map coordinates and contact details together in WP Stor
 [![WordPress 6.9+](https://img.shields.io/badge/WordPress-6.9%2B-blue.svg)](https://wordpress.org/)
 [![PHP 8.0+](https://img.shields.io/badge/PHP-8.0%2B-purple.svg)](https://www.php.net/)
 
-**Tested up to:** WordPress 7.1
+**Tested up to:** WordPress 7.2
 **Stable tag:** 0.1.36
 **License:** GPLv2 or later
 **License URI:** https://www.gnu.org/licenses/gpl-2.0.html
