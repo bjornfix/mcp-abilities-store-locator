@@ -2,13 +2,13 @@
 
 Keep a branch's address, map coordinates and contact details together in WP Store Locator. An AI assistant can find the existing store record, update supported fields and check the saved result without creating another directory inside a page builder.
 
-[![Release 0.1.35](https://img.shields.io/badge/release-0.1.35-blue.svg)](https://downloads.devenia.com/mcp-abilities-store-locator.zip)
+[![Release 0.1.36](https://img.shields.io/badge/release-0.1.36-blue.svg)](https://downloads.devenia.com/mcp-abilities-store-locator.zip)
 [![License: GPL v2 or later](https://img.shields.io/badge/License-GPL%20v2%2B-blue.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
 [![WordPress 6.9+](https://img.shields.io/badge/WordPress-6.9%2B-blue.svg)](https://wordpress.org/)
 [![PHP 8.0+](https://img.shields.io/badge/PHP-8.0%2B-purple.svg)](https://www.php.net/)
 
 **Tested up to:** WordPress 7.1
-**Stable tag:** 0.1.35
+**Stable tag:** 0.1.36
 **License:** GPLv2 or later
 **License URI:** https://www.gnu.org/licenses/gpl-2.0.html
 **Tags:** mcp, ai, automation, abilities-api, store-locator
@@ -200,11 +200,11 @@ The map uses WP Store Locator's chosen provider. Do not add a second `[wpsl_map]
 
 - Store read/write actions respect the native store post type and object permissions. Publishing requires the store publishing capability; category assignment respects the native taxonomy capability.
 - Input validation runs before store writes. A storage failure can still leave a partially saved record; the response reports failure and returns the current store for inspection.
-- Settings responses report whether map keys are configured without returning the keys.
+- Settings responses omit map keys. On WP Store Locator 3 they identify the active map service. With on-map OpenStreetMap directions, `openrouteservice_key_valid` reflects the last native validation result. No new routing request is made.
 - Store data stays in native posts, metadata and taxonomy terms. These tools can clear saved hours. Setting schedules, deleting stores, CSV imports, translation and geocoding stay in their native tools.
 - Custom URL bases apply to matching WPML language-directory links. Plain, draft, query-language and different-domain links retain native handling.
 - Menu link/title changes use WordPress's native menu filters. Existing translations remain owned by WPML or Polylang.
-- Cache invalidation uses the native WP Store Locator method. The legacy `deleted` field indicates whether that method ran, not how many cache entries were removed.
+- Cache invalidation uses the native WP Store Locator method. The `deleted` field reports success as 1 and failure as 0. It does not count individual cache entries.
 
 ## Installation
 
@@ -214,6 +214,10 @@ For update notifications in WordPress, install [Devenia MCP Updater](https://dow
 Download the [plugin ZIP](https://downloads.devenia.com/mcp-abilities-store-locator.zip), upload it in **Plugins → Add New → Upload Plugin**, and activate it alongside WP Store Locator. Confirm discovery through the authenticated connection.
 
 ## Changelog
+
+### 0.1.36
+
+- Read and save the active settings and template in WP Store Locator 3. Clear its search cache and show the saved key status for on-map OpenStreetMap directions.
 
 ### 0.1.35
 

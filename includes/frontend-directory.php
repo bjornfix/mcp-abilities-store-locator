@@ -23,8 +23,7 @@ function mcp_wpsl_active_template_id(): string {
 		}
 	}
 
-	$settings = mcp_wpsl_get_settings();
-	return (string) ( $settings['template_id'] ?? '' );
+	return mcp_wpsl_setting( 'appearance', 'template_id' );
 }
 
 /** Recognise only the two maintained frontend templates. */

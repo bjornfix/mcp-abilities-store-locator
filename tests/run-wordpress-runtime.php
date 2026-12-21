@@ -1,5 +1,6 @@
 <?php
-/** Run with wp eval-file on a validation site with native WP Store Locator. */
+/** Run with wp eval-file on a validation site with WP Store Locator 2. */
+if (function_exists('wpsl_build_v2_settings')) { throw new RuntimeException('Use the grouped settings test for WP Store Locator 3.'); }
 if (!defined('ABSPATH') || !function_exists('wp_get_ability') || !post_type_exists('wpsl_stores')) { throw new RuntimeException('WordPress and WP Store Locator required.'); }
 $admins=get_users(array('role'=>'administrator','number'=>1,'fields'=>'ID'));
 if (!$admins) { throw new RuntimeException('Administrator required.'); }

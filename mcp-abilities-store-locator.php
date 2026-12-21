@@ -3,7 +3,7 @@
  * Plugin Name: MCP Abilities - Store Locator
  * Plugin URI: https://devenia.com/plugins/mcp-abilities-store-locator/
  * Description: Narrow MCP abilities and maintained frontend template support for WP Store Locator.
- * Version: 0.1.35
+ * Version: 0.1.36
  * Author: basicus
  * Author URI: https://profiles.wordpress.org/basicus/
  * License: GPL-2.0+
@@ -68,11 +68,22 @@ function mcp_wpsl_is_available(): bool {
 }
 
 /**
- * Return sanitized WPSL settings.
+ * Read the native settings in the flat format used by the abilities.
  */
 function mcp_wpsl_get_settings(): array {
+	if ( function_exists( 'wpsl_build_v2_settings' ) ) {
+		return wpsl_build_v2_settings();
+	}
+
 	$settings = get_option( 'wpsl_settings', array() );
 	return is_array( $settings ) ? $settings : array();
+}
+
+/**
+ * Read one frontend setting without exporting every group for each store link.
+ */
+function mcp_wpsl_setting( string $group, string $key ): string {
+	return (string) ( function_exists( 'wpsl_settings' ) ? wpsl_settings( $group, $key ) : ( mcp_wpsl_get_settings()[ $key ] ?? '' ) );
 }
 
 /**
@@ -497,8 +508,7 @@ function mcp_wpsl_filter_translated_store_permalink( string $post_link, WP_Post 
 	if ( in_array( $post->post_status, array( 'auto-draft', 'draft', 'pending' ), true ) || ! get_option( 'permalink_structure' ) ) {
 		return $post_link;
 	}
-	$settings = mcp_wpsl_get_settings();
-	$source_base = sanitize_title( (string) ( $settings['permalink_slug'] ?? '' ) );
+	$source_base = sanitize_title( mcp_wpsl_setting( 'local_pages', 'permalink_slug' ) );
 	$home = trailingslashit( (string) get_option( 'home' ) );
 	$prefix = $home . $language_code . '/' . $source_base . '/';
 	if ( '' === $source_base || ! str_starts_with( $post_link, $prefix ) ) {
@@ -527,8 +537,7 @@ function mcp_wpsl_redirect_translated_store_canonical_base(): void {
 		return;
 	}
 
-	$settings    = mcp_wpsl_get_settings();
-	$source_base = isset( $settings['permalink_slug'] ) ? sanitize_title( (string) $settings['permalink_slug'] ) : '';
+	$source_base = sanitize_title( mcp_wpsl_setting( 'local_pages', 'permalink_slug' ) );
 	if ( '' === $source_base || $base === $source_base ) {
 		return;
 	}
@@ -704,8 +713,7 @@ add_filter( 'wpsl_js_settings', 'mcp_wpsl_add_direction_origin_script', 30 );
  * Check if the current WPSL setting selects the maintained columns template.
  */
 function mcp_wpsl_uses_columns_template(): bool {
-	$settings = mcp_wpsl_get_settings();
-	return isset( $settings['template_id'] ) && MCP_WPSL_COLUMNS_TEMPLATE === (string) $settings['template_id'];
+	return MCP_WPSL_COLUMNS_TEMPLATE === mcp_wpsl_setting( 'appearance', 'template_id' );
 }
 
 /**
@@ -1045,6 +1053,11 @@ function mcp_wpsl_save_store( array $input, int $post_id = 0 ): array {
  * Clear WPSL autoload transients using the plugin method when available.
  */
 function mcp_wpsl_clear_transients(): int {
+	if ( function_exists( 'wpsl_get_service' ) ) {
+		$cache = wpsl_get_service( 'system_utils' );
+		return (int) ( is_callable( array( $cache, 'flush_autoload_transients' ) ) && $cache->flush_autoload_transients() );
+	}
+
 	$admin = $GLOBALS['wpsl_admin'] ?? null;
 
 	if ( ! is_object( $admin ) && defined( 'WPSL_PLUGIN_DIR' ) && is_readable( WPSL_PLUGIN_DIR . 'admin/class-admin.php' ) ) {
@@ -1126,11 +1139,100 @@ function mcp_wpsl_sanitize_setting_value( string $key, $value ) {
 
 /** Report whether map credentials exist without returning their values. */
 function mcp_wpsl_public_settings( array $settings ): array {
+	if ( function_exists( 'wpsl_settings' ) ) {
+		$settings['active_map_service'] = wpsl_settings( 'api', 'active_map_service' );
+		if ( 'osm' === $settings['active_map_service'] && ! wpsl_settings( 'ux', 'direction_redirect' ) ) {
+			$settings['openrouteservice_key_valid'] = '1' === (string) get_option( 'wpsl_valid_openrouteservice_key' );
+		}
+	}
+
 	foreach ( array( 'api_browser_key', 'api_server_key' ) as $key ) {
 		$settings[ $key . '_configured' ] = ! empty( $settings[ $key ] );
 		unset( $settings[ $key ] );
 	}
 	return $settings;
+}
+
+/**
+ * Translate supported flat changes to WP Store Locator 3 settings groups.
+ */
+function mcp_wpsl_group_changes( array $patch ): array {
+	$manager = wpsl_get_service( 'wpsl_settings' );
+	$changes = array();
+	if ( isset( $patch['api_region'] ) ) {
+		$patch['gmaps_region'] = $patch['api_region'];
+		unset( $patch['api_region'] );
+	}
+
+	if ( isset( $patch['height'] ) ) {
+		$id       = $patch['template_id'] ?? $manager->get( 'appearance', 'template_id' );
+		$template = $id;
+		if ( ! in_array( $id, array( 'horizontal', 'vertical' ), true ) ) {
+			$details  = wpsl_get_service( 'template_loader' )->get_details( $id );
+			$template = empty( $details['has_panel'] ) ? 'default' : 'vertical';
+		}
+		$field    = 'vertical' === $template ? 'sl_height' : 'map_height';
+		$changes['appearance']['dimensions'][ $template ] = array(
+			$field           => $patch['height'],
+			$field . '_mode' => 'custom',
+		);
+		unset( $patch['height'] );
+	}
+
+	if ( isset( $patch['listing_below_no_scroll'] ) && function_exists( 'wpsl_show_all_results' ) ) {
+		$mode = $manager->get( 'appearance', 'dimensions.horizontal.results_height_mode' );
+		if ( $patch['listing_below_no_scroll'] || 'all' === $mode ) {
+			$changes['appearance']['dimensions']['horizontal']['results_height_mode'] = $patch['listing_below_no_scroll'] ? 'all' : 'custom';
+		}
+		// Appearance now owns this choice. A migrated checkbox can still override it.
+		if ( $manager->get( 'ux', 'listing_below_no_scroll' ) ) {
+			$changes['ux']['listing_below_no_scroll'] = 0;
+		}
+		unset( $patch['listing_below_no_scroll'] );
+	}
+
+	foreach ( $manager->get_groups() as $group ) {
+		$fields = array_intersect_key( $patch, $manager->defaults( $group ) );
+		if ( $fields ) {
+			$changes[ $group ] = array_merge( $changes[ $group ] ?? array(), $fields );
+			$patch = array_diff_key( $patch, $fields );
+		}
+	}
+	return $patch ? array() : $changes;
+}
+
+/**
+ * Both settings abilities verify the native readback before reporting success.
+ */
+function mcp_wpsl_save_settings( array $patch ): array {
+	$before = mcp_wpsl_get_settings();
+	if ( function_exists( 'wpsl_build_v2_settings' ) ) {
+		$manager = wpsl_get_service( 'wpsl_settings' );
+		foreach ( mcp_wpsl_group_changes( $patch ) as $group => $fields ) {
+			// Preserve sparse groups. Merged defaults can include temporary search overrides.
+			$stored = get_option( 'wpsl_' . $group, array() );
+			if ( ! is_array( $stored ) || ! $manager->update( $group, array_replace_recursive( $stored, $fields ) ) ) {
+				break;
+			}
+		}
+	} else {
+		update_option( 'wpsl_settings', array_replace( $before, $patch ) );
+	}
+
+	$after = mcp_wpsl_get_settings();
+	if ( ( $before['permalinks'] ?? null ) !== ( $after['permalinks'] ?? null ) ) {
+		delete_option( 'mcp_wpsl_version' );
+	}
+	$cleared = $before === $after || mcp_wpsl_clear_transients();
+	foreach ( $patch as $key => $value ) {
+		if ( ! isset( $after[ $key ] ) || $after[ $key ] !== $value ) {
+			return array( 'success' => false, 'message' => 'Some settings were not saved. Check the current WP Store Locator settings.', 'settings' => mcp_wpsl_public_settings( $after ) );
+		}
+	}
+	if ( ! $cleared ) {
+		return array( 'success' => false, 'message' => 'Settings saved but the locator cache could not be cleared.' );
+	}
+	return array( 'success' => true, 'settings' => mcp_wpsl_public_settings( $after ) );
 }
 
 /**
@@ -1375,11 +1477,11 @@ function mcp_wpsl_register_abilities(): void {
 				'properties'           => array(
 					'template_id'             => array(
 						'type'        => 'string',
-						'description' => 'Template ID to activate, such as below_map or dynamic_columns.',
+						'description' => 'Installed template ID from wpsl/get-status.',
 					),
 					'listing_below_no_scroll' => array(
 						'type'        => 'boolean',
-						'description' => 'Optional WPSL no-scroll setting for below-map style templates.',
+						'description' => 'Show every result without scrolling in the horizontal layout.',
 					),
 					'dry_run'                 => array(
 						'type'        => 'boolean',
@@ -1410,12 +1512,10 @@ function mcp_wpsl_register_abilities(): void {
 					return array( 'success' => false, 'message' => 'Unknown WPSL template_id.' );
 				}
 
-				$settings          = mcp_wpsl_get_settings();
-				$previous_template = isset( $settings['template_id'] ) ? (string) $settings['template_id'] : '';
-				$settings['template_id'] = $template_id;
-
+				$previous_template = mcp_wpsl_setting( 'appearance', 'template_id' );
+				$patch             = array( 'template_id' => $template_id );
 				if ( array_key_exists( 'listing_below_no_scroll', $input ) ) {
-					$settings['listing_below_no_scroll'] = ! empty( $input['listing_below_no_scroll'] ) ? 1 : 0;
+					$patch['listing_below_no_scroll'] = ! empty( $input['listing_below_no_scroll'] ) ? 1 : 0;
 				}
 
 				if ( ! empty( $input['dry_run'] ) ) {
@@ -1427,11 +1527,10 @@ function mcp_wpsl_register_abilities(): void {
 					);
 				}
 
-				update_option( 'wpsl_settings', $settings );
-				if ( mcp_wpsl_get_settings() !== $settings ) {
-					return array( 'success' => false, 'message' => 'WPSL settings were not saved.' );
+				$result = mcp_wpsl_save_settings( $patch );
+				if ( ! $result['success'] ) {
+					return $result;
 				}
-				mcp_wpsl_clear_transients();
 
 				return array(
 					'success'           => true,
@@ -1476,7 +1575,6 @@ function mcp_wpsl_register_abilities(): void {
 					return array( 'success' => false, 'message' => 'settings object is required.' );
 				}
 
-				$settings = mcp_wpsl_get_settings();
 				$updated  = array();
 				$skipped  = array();
 
@@ -1496,30 +1594,27 @@ function mcp_wpsl_register_abilities(): void {
 						}
 					}
 
-					$settings[ $key ] = $sanitized;
 					$updated[ $key ]  = $sanitized;
 				}
 
 				if ( empty( $updated ) ) {
 					return array( 'success' => false, 'updated' => array(), 'skipped' => $skipped, 'message' => 'No supported valid settings were supplied.' );
 				}
-				if ( empty( $input['dry_run'] ) ) {
-					$previous = mcp_wpsl_get_settings();
-					update_option( 'wpsl_settings', $settings );
-					if ( mcp_wpsl_get_settings() !== $settings ) {
-						return array( 'success' => false, 'message' => 'WPSL settings were not saved.' );
+				if ( ! empty( $input['dry_run'] ) ) {
+					$settings = mcp_wpsl_public_settings( array_replace( mcp_wpsl_get_settings(), $updated ) );
+				} else {
+					$result = mcp_wpsl_save_settings( $updated );
+					if ( ! $result['success'] ) {
+						return $result;
 					}
-					if ( isset( $updated['permalinks'] ) && ( $previous['permalinks'] ?? null ) !== $updated['permalinks'] ) {
-						delete_option( 'mcp_wpsl_version' );
-					}
-					mcp_wpsl_clear_transients();
+					$settings = $result['settings'];
 				}
 
 				return array(
 					'success'  => true,
 					'updated'  => $updated,
 					'skipped'  => $skipped,
-					'settings' => mcp_wpsl_public_settings( $settings ),
+					'settings' => $settings,
 					'message'  => empty( $input['dry_run'] ) ? 'WPSL settings updated.' : 'Dry run only. No settings saved.',
 				);
 			},
@@ -1846,7 +1941,7 @@ function mcp_wpsl_register_abilities(): void {
 				return array(
 					'success' => $cleared > 0,
 					'deleted' => $cleared,
-					'message' => $cleared ? 'Native WPSL cache invalidation completed; the native method does not return a deletion count.' : 'Native WPSL cache invalidation is unavailable.',
+					'message' => $cleared ? 'WP Store Locator cleared the cache. The result indicates success without counting individual items.' : 'WP Store Locator could not clear the cache.',
 				);
 			},
 			'permission_callback' => static function (): bool {
