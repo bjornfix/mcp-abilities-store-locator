@@ -3,7 +3,7 @@
  * Plugin Name: MCP Abilities - Store Locator
  * Plugin URI: https://devenia.com/plugins/mcp-abilities-store-locator/
  * Description: Narrow MCP abilities and maintained frontend template support for WP Store Locator.
- * Version: 0.1.36
+ * Version: 0.1.37
  * Author: basicus
  * Author URI: https://profiles.wordpress.org/basicus/
  * License: GPL-2.0+
@@ -72,7 +72,8 @@ function mcp_wpsl_is_available(): bool {
  */
 function mcp_wpsl_get_settings(): array {
 	if ( function_exists( 'wpsl_build_v2_settings' ) ) {
-		return wpsl_build_v2_settings();
+		$appearance = wpsl_get_service( 'wpsl_settings' )->get_group( 'appearance' );
+		return array_replace( wpsl_build_v2_settings(), array_intersect_key( $appearance, mcp_wpsl_search_appearance_fields() ) );
 	}
 
 	$settings = get_option( 'wpsl_settings', array() );
@@ -1077,6 +1078,25 @@ function mcp_wpsl_clear_transients(): int {
 }
 
 /**
+ * Native search appearance fields exposed through the existing flat settings ability.
+ */
+function mcp_wpsl_search_appearance_fields(): array {
+	if ( ! function_exists( 'wpsl_get_cards_search_position_values' ) ) {
+		return array();
+	}
+
+	return array(
+		'search_style'             => array( 'classic', 'compact' ),
+		'label_position'           => array( 'beside', 'above', 'hidden' ),
+		'search_location_icon'     => 'boolean',
+		'search_position'          => wpsl_get_cards_search_position_values(),
+		'category_checkbox_style'  => array( 'checkbox', 'buttons' ),
+		'category_buttons_open'    => 'boolean',
+		'category_buttons_visible' => wpsl_get_category_buttons_visible_values(),
+	);
+}
+
+/**
  * Sanitize the supported native WPSL settings, preserving dropdown lists.
  *
  * @param string $key Setting key.
@@ -1087,10 +1107,14 @@ function mcp_wpsl_sanitize_setting_value( string $key, $value ) {
 	if ( ! is_scalar( $value ) ) {
 		return null;
 	}
+	$appearance = mcp_wpsl_search_appearance_fields()[ $key ] ?? null;
 	$booleans = array( 'autoload', 'debug', 'hide_country', 'hide_distance', 'hide_hours', 'listing_below_no_scroll', 'permalinks', 'reset_map', 'show_contact_details', 'show_credits', 'store_url' );
-	if ( in_array( $key, $booleans, true ) ) {
+	if ( 'boolean' === $appearance || in_array( $key, $booleans, true ) ) {
 		$boolean = filter_var( $value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE );
 		return null === $boolean ? null : (int) $boolean;
+	}
+	if ( is_array( $appearance ) ) {
+		return in_array( $value, $appearance, true ) ? $value : null;
 	}
 	if ( in_array( $key, array( 'max_results', 'search_radius' ), true ) ) {
 		$list = preg_replace( '/\s+/', '', (string) $value );
