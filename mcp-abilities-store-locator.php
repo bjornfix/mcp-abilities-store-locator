@@ -3,7 +3,7 @@
  * Plugin Name: MCP Abilities - Store Locator
  * Plugin URI: https://devenia.com/plugins/mcp-abilities-store-locator/
  * Description: Narrow MCP abilities and maintained frontend template support for WP Store Locator.
- * Version: 0.1.37
+ * Version: 0.1.38
  * Author: basicus
  * Author URI: https://profiles.wordpress.org/basicus/
  * License: GPL-2.0+
@@ -73,7 +73,19 @@ function mcp_wpsl_is_available(): bool {
 function mcp_wpsl_get_settings(): array {
 	if ( function_exists( 'wpsl_build_v2_settings' ) ) {
 		$appearance = wpsl_get_service( 'wpsl_settings' )->get_group( 'appearance' );
-		return array_replace( wpsl_build_v2_settings(), array_intersect_key( $appearance, mcp_wpsl_search_appearance_fields() ) );
+		$settings = array_replace( wpsl_build_v2_settings(), array_intersect_key( $appearance, mcp_wpsl_search_appearance_fields() ) );
+		if ( isset( $appearance['shape'] ) ) {
+			foreach ( array( 'enabled', 'radius', 'custom' ) as $key ) {
+				if ( isset( $appearance['shape'][ $key ] ) ) {
+					$settings[ 'shape_' . $key ] = 'radius' === $key ? $appearance['shape'][ $key ] : (int) $appearance['shape'][ $key ];
+				}
+			}
+		}
+		if ( class_exists( WPSL\Admin\Appearance\Color_Presets::class ) ) {
+			$settings['color_preset']  = WPSL\Admin\Appearance\Color_Presets::state()['active'];
+			$settings['color_presets'] = array_keys( WPSL\Admin\Appearance\Color_Presets::get() );
+		}
+		return $settings;
 	}
 
 	$settings = get_option( 'wpsl_settings', array() );
@@ -1086,6 +1098,9 @@ function mcp_wpsl_search_appearance_fields(): array {
 	}
 
 	return array(
+		'shape_enabled'            => 'boolean',
+		'shape_radius'             => array( 'rounded', 'round', 'custom' ),
+		'shape_custom'             => 'pixels',
 		'search_style'             => array( 'classic', 'compact' ),
 		'label_position'           => array( 'beside', 'above', 'hidden' ),
 		'search_location_icon'     => 'boolean',
@@ -1108,6 +1123,12 @@ function mcp_wpsl_sanitize_setting_value( string $key, $value ) {
 		return null;
 	}
 	$appearance = mcp_wpsl_search_appearance_fields()[ $key ] ?? null;
+	if ( 'pixels' === $appearance ) {
+		return is_int( $value ) && $value >= 0 && $value <= 40 ? $value : null;
+	}
+	if ( 'color_preset' === $key && is_string( $value ) && class_exists( WPSL\Admin\Appearance\Color_Presets::class ) ) {
+		return '' === $value || isset( WPSL\Admin\Appearance\Color_Presets::get()[ $value ] ) ? $value : null;
+	}
 	$booleans = array( 'autoload', 'debug', 'hide_country', 'hide_distance', 'hide_hours', 'listing_below_no_scroll', 'permalinks', 'reset_map', 'show_contact_details', 'show_credits', 'store_url' );
 	if ( 'boolean' === $appearance || in_array( $key, $booleans, true ) ) {
 		$boolean = filter_var( $value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE );
@@ -1183,6 +1204,52 @@ function mcp_wpsl_public_settings( array $settings ): array {
 function mcp_wpsl_group_changes( array $patch ): array {
 	$manager = wpsl_get_service( 'wpsl_settings' );
 	$changes = array();
+	foreach ( array( 'enabled', 'radius', 'custom' ) as $key ) {
+		if ( isset( $patch[ 'shape_' . $key ] ) ) {
+			$changes['appearance']['shape'][ $key ] = $patch[ 'shape_' . $key ];
+			unset( $patch[ 'shape_' . $key ] );
+		}
+	}
+	if ( isset( $patch['color_preset'] ) ) {
+		$preset = $patch['color_preset'];
+		$old    = $manager->get_group( 'appearance' );
+		$colors = WPSL\Admin\Appearance\Color_Presets::class;
+		$apply  = '' !== $preset;
+		// The editor previews template substitutions but saves the original preset colors.
+		$values = $apply ? $colors::get()[ $preset ] : $colors::state()['backup'];
+		if ( ! $apply && ! empty( $old['color_preset'] ) && empty( $values['theme_colors'] ) ) {
+			// Imported presets may have no saved colors. Reset only preset fields.
+			foreach ( $colors::fields() as $group => $keys ) {
+				$values[ $group ] = array_fill_keys( $keys, '' );
+			}
+			$values['overwrite_theme_styles'] = ! empty( $old['overwrite_theme_styles'] );
+			if ( '' === wpsl_custom_marker_id( $manager->get( 'markers', 'store_marker' ) ) ) {
+				$values['markers'] = $manager->defaults( 'markers' );
+			}
+		}
+		$changes['appearance']['color_preset']         = $preset;
+		$changes['appearance']['color_preset_enabled'] = (int) $apply;
+		$changes['appearance']['color_preset_backup']  = $colors::backup_for_save( $old, $preset );
+		if ( $values ) {
+			foreach ( array( 'theme_colors', 'button_colors' ) as $group ) {
+				$changes['appearance'][ $group ] = $values[ $group ] ?? array();
+			}
+			if ( $apply && ! empty( $old['cta']['enabled'] ) ) {
+				$changes['appearance']['theme_colors'] = array_replace( $values['theme_colors'], $values['cta_colors'] );
+			}
+			$changes['appearance']['overwrite_theme_styles'] = $apply ? (int) ( ! empty( $values['theme_colors'] ) || ! empty( $old['overwrite_theme_styles'] ) ) : (int) ! empty( $values['overwrite_theme_styles'] );
+			$markers = $manager->get_group( 'markers' );
+			$use_markers = ! $apply || '' === wpsl_custom_marker_id( $markers['store_marker'] ?? '' );
+			foreach ( array( 'store_marker', 'active_marker' ) as $type ) {
+				$file = $values['markers'][ $type ] ?? '';
+				if ( $use_markers && isset( wpsl_marker_files()[ $file ] ) && '' === wpsl_custom_marker_id( $markers[ $type ] ?? '' ) ) {
+					$changes['markers'][ $type ] = $file;
+				}
+			}
+		}
+		unset( $patch['color_preset'] );
+	}
+
 	if ( isset( $patch['api_region'] ) ) {
 		$patch['gmaps_region'] = $patch['api_region'];
 		unset( $patch['api_region'] );
@@ -1235,8 +1302,15 @@ function mcp_wpsl_save_settings( array $patch ): array {
 		foreach ( mcp_wpsl_group_changes( $patch ) as $group => $fields ) {
 			// Preserve sparse groups. Merged defaults can include temporary search overrides.
 			$stored = get_option( 'wpsl_' . $group, array() );
-			if ( ! is_array( $stored ) || ! $manager->update( $group, array_replace_recursive( $stored, $fields ) ) ) {
-				break;
+			$next = is_array( $stored ) ? array_replace_recursive( $stored, $fields ) : null;
+			if ( null !== $next && isset( $fields['color_preset_backup'] ) ) {
+				$next['color_preset_backup'] = $fields['color_preset_backup'];
+			}
+			if ( null === $next || ! $manager->update( $group, $next ) || get_option( 'wpsl_' . $group ) !== $next ) {
+				if ( $before !== mcp_wpsl_get_settings() ) {
+					mcp_wpsl_clear_transients();
+				}
+				return array( 'success' => false, 'message' => 'Check the stored settings before retrying.' );
 			}
 		}
 	} else {
@@ -1247,7 +1321,7 @@ function mcp_wpsl_save_settings( array $patch ): array {
 	if ( ( $before['permalinks'] ?? null ) !== ( $after['permalinks'] ?? null ) ) {
 		delete_option( 'mcp_wpsl_version' );
 	}
-	$cleared = $before === $after || mcp_wpsl_clear_transients();
+	$cleared = ( $before === $after && ! isset( $patch['color_preset'] ) ) || mcp_wpsl_clear_transients();
 	foreach ( $patch as $key => $value ) {
 		if ( ! isset( $after[ $key ] ) || $after[ $key ] !== $value ) {
 			return array( 'success' => false, 'message' => 'Some settings were not saved. Check the current WP Store Locator settings.', 'settings' => mcp_wpsl_public_settings( $after ) );
